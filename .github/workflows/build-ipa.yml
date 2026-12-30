@@ -1,29 +1,50 @@
 name: Build unsigned IPA
+
 on:
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: macos-15
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Select Xcode
         run: |
-          ls /Applications | grep -i Xcode
-          sudo xcode-select -s /Applications/Xcode_16.4.app
+          ls -la /Applications | grep -i xcode || true
+          if [ -d "/Applications/Xcode_16.4.app" ]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app
+          else
+            echo "Xcode_16.4.app não encontrado; a manter o Xcode por defeito"
+          fi
+          xcodebuild -version
+
+      - name: Cache SPM & DerivedData
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Developer/Xcode/DerivedData
+            ~/Library/Caches/org.swift.swiftpm
+            .build
+          key: ${{ runner.os }}-spm-${{ hashFiles('**/Package.resolved', '**/*.xcodeproj/project.pbxproj') }}
+          restore-keys: |
+            ${{ runner.os }}-spm-
 
       - name: Resolve SPM dependencies
         run: |
           xcodebuild -resolvePackageDependencies \
             -project KeePassium.xcodeproj \
-            -target "KeePassium Pro"
+            -scheme "KeePassium Pro"
 
       - name: Build
         run: |
           xcodebuild build \
             -project KeePassium.xcodeproj \
-            -target "KeePassium Pro" \
+            -scheme "KeePassium Pro" \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
@@ -36,11 +57,15 @@ jobs:
 
       - name: Package IPA
         run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/KeePassium Pro.app"
+          test -d "$APP_PATH"
           mkdir -p out/Payload
-          cp -R "build/Build/Products/Release-iphoneos/KeePassium Pro.app" out/Payload/
-          cd out && zip -qry KeePassiumPro-unsigned.ipa Payload
+          cp -R "$APP_PATH" out/Payload/
+          (cd out && zip -qry KeePassiumPro-unsigned.ipa Payload)
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
         with:
           name: KeePassiumPro-unsigned
           path: out/KeePassiumPro-unsigned.ipa
+          if-no-files-found: error
