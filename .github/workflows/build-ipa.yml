@@ -5,22 +5,16 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
-    timeout-minutes: 60
+    runs-on: macos-26
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Select Xcode
+      - name: Verify Xcode
         run: |
           ls -la /Applications | grep -i xcode || true
-          if [ -d "/Applications/Xcode_16.4.app" ]; then
-            sudo xcode-select -s /Applications/Xcode_16.4.app
-          else
-            echo "Xcode_16.4.app não encontrado; a manter o Xcode por defeito"
-          fi
           xcodebuild -version
 
       - name: Cache SPM & DerivedData
@@ -30,9 +24,9 @@ jobs:
             ~/Library/Developer/Xcode/DerivedData
             ~/Library/Caches/org.swift.swiftpm
             .build
-          key: ${{ runner.os }}-spm-${{ hashFiles('**/Package.resolved', '**/*.xcodeproj/project.pbxproj') }}
+          key: macos-26-spm-${{ hashFiles('**/Package.resolved', '**/*.xcodeproj/project.pbxproj') }}
           restore-keys: |
-            ${{ runner.os }}-spm-
+            macos-26-spm-
 
       - name: Resolve SPM dependencies
         run: |
