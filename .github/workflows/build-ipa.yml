@@ -1,0 +1,46 @@
+name: Build unsigned IPA
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          ls /Applications | grep -i Xcode
+          sudo xcode-select -s /Applications/Xcode_16.4.app
+
+      - name: Resolve SPM dependencies
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project KeePassium.xcodeproj \
+            -target "KeePassium Pro"
+
+      - name: Build
+        run: |
+          xcodebuild build \
+            -project KeePassium.xcodeproj \
+            -target "KeePassium Pro" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_ENTITLEMENTS="" \
+            DEVELOPMENT_TEAM="" \
+            ONLY_ACTIVE_ARCH=NO
+
+      - name: Package IPA
+        run: |
+          mkdir -p out/Payload
+          cp -R "build/Build/Products/Release-iphoneos/KeePassium Pro.app" out/Payload/
+          cd out && zip -qry KeePassiumPro-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KeePassiumPro-unsigned
+          path: out/KeePassiumPro-unsigned.ipa
