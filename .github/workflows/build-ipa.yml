@@ -7,38 +7,27 @@ jobs:
   build:
     runs-on: macos-26
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
+      - uses: actions/checkout@v4
 
-      - name: Verify Xcode
+      - name: Select newest Xcode
         run: |
-          ls -la /Applications | grep -i xcode || true
+          ls /Applications | grep -i '^Xcode' || true
+          NEWEST=$(ls -d /Applications/Xcode_[0-9]*.app 2>/dev/null | sort -V | tail -1)
+          echo "Using: $NEWEST"
+          sudo xcode-select -s "$NEWEST"
           xcodebuild -version
-
-      - name: Cache SPM & DerivedData
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/Library/Developer/Xcode/DerivedData
-            ~/Library/Caches/org.swift.swiftpm
-            .build
-          key: macos-26-spm-${{ hashFiles('**/Package.resolved', '**/*.xcodeproj/project.pbxproj') }}
-          restore-keys: |
-            macos-26-spm-
 
       - name: Resolve SPM dependencies
         run: |
           xcodebuild -resolvePackageDependencies \
             -project KeePassium.xcodeproj \
-            -scheme "KeePassium Pro"
+            -target "KeePassium Pro"
 
       - name: Build
         run: |
           xcodebuild build \
             -project KeePassium.xcodeproj \
-            -scheme "KeePassium Pro" \
+            -target "KeePassium Pro" \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
@@ -51,15 +40,11 @@ jobs:
 
       - name: Package IPA
         run: |
-          APP_PATH="build/Build/Products/Release-iphoneos/KeePassium Pro.app"
-          test -d "$APP_PATH"
           mkdir -p out/Payload
-          cp -R "$APP_PATH" out/Payload/
-          (cd out && zip -qry KeePassiumPro-unsigned.ipa Payload)
+          cp -R "build/Build/Products/Release-iphoneos/KeePassium Pro.app" out/Payload/
+          cd out && zip -qry KeePassiumPro-unsigned.ipa Payload
 
-      - name: Upload IPA
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: KeePassiumPro-unsigned
           path: out/KeePassiumPro-unsigned.ipa
-          if-no-files-found: error
